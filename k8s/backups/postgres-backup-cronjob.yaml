@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: la-huella-8
+spec:
+  schedule: "0 */6 * * *" # cada 6 horas
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: postgres-backup
+              image: postgres:14
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_PASSWORD
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_USER
+                - name: POSTGRES_DB
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-credentials
+                      key: POSTGRES_DB
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  BACKUP_DIR="/backups"
+                  mkdir -p $BACKUP_DIR
+                  TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+                  BACKUP_FILE="$BACKUP_DIR/backup_${TIMESTAMP}.sql"
+                  echo "Generando backup: $BACKUP_FILE"
+                  pg_dump -h postgres -U $POSTGRES_USER -d $POSTGRES_DB -f "$BACKUP_FILE"
+                  
+                  echo "Limpiando backups >7 días"
+                  find $BACKUP_DIR -name "backup_*.sql" -type f -mtime +7 -delete
+                  
+                  echo "Backup completado"
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          restartPolicy: OnFailure
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: postgres-backups

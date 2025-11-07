@@ -44,6 +44,44 @@ rules:
   resources:
   - poddisruptionbudgets
   verbs: ["list", "watch"]
+# Coordination API (for leases)
+- apiGroups: ["coordination.k8s.io"]
+  resources:
+  - leases
+  verbs: ["list", "watch"]
+
+# Networking (for ingresses and networkpolicies)
+- apiGroups: ["networking.k8s.io"]
+  resources:
+  - networkpolicies
+  - ingresses
+  verbs: ["list", "watch"]
+
+# Admission webhooks (for validating/mutating webhook configs)
+- apiGroups: ["admissionregistration.k8s.io"]
+  resources:
+  - mutatingwebhookconfigurations
+  - validatingwebhookconfigurations
+  verbs: ["list", "watch"]
+
+# Storage (for storage classes and volume attachments)
+- apiGroups: ["storage.k8s.io"]
+  resources:
+  - storageclasses
+  - volumeattachments
+  verbs: ["list", "watch"]
+
+# Cert-manager (for certificate expiration metrics)
+- apiGroups: ["cert-manager.io"]
+  resources:
+  - certificates
+  verbs: ["list", "watch"]
+
+# Kubernetes certificates API (for CertificateSigningRequests)
+- apiGroups: ["certificates.k8s.io"]
+  resources:
+  - certificatesigningrequests
+  verbs: ["list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

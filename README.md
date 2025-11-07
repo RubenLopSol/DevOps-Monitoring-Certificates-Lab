@@ -1,235 +1,235 @@
-# 🚀 eu-devops-8-ops
+# DevOps Monitoring & Certificates Lab
 
-Este proyecto configura un entorno de producción completo con aplicación web, base de datos PostgreSQL, stack de observabilidad (Grafana, Prometheus, Loki), gestión de certificados SSL/TLS, y herramientas de monitoreo avanzado.
+Este proyecto combina dos ejercicios complementarios dentro del mismo entorno Kubernetes:
 
-## 📋 Requisitos Previos
+1. **Automatización de certificados TLS con Cert-Manager y NGINX Ingress**.  
+2. **Implementación de un stack de monitorización y alertas con Prometheus, Alertmanager, Grafana y Loki**.
 
-### Herramientas Necesarias
+El objetivo es disponer de un entorno completo donde la **seguridad (HTTPS)** y la **observabilidad (métricas y alertas)** trabajen de forma integrada.
 
-- **kubectl** - Cliente de Kubernetes ([instalación](https://kubernetes.io/docs/tasks/tools/))
-- **Helm** - Gestor de paquetes de Kubernetes ([instalación](https://helm.sh/docs/intro/install/))
+---
 
-### Cluster Kubernetes
+## 1. Cert-Manager y HTTPS Automatizado
 
-Uno de los siguientes clusters funcionando:
+### Descripción
 
-- **K3s** (recomendado para desarrollo)
-- **Minikube**
-- **OrbStack**
-- **Docker Desktop** con Kubernetes habilitado
-- **Kind** u otro cluster Kubernetes
+Cert-Manager gestiona de forma automática los certificados TLS dentro del clúster, emitiéndolos, validándolos y renovándolos antes de su expiración.  
+En este proyecto se configuró una **autoridad certificadora (CA) local** y se generaron certificados firmados automáticamente para los servicios internos.
 
-## 🚀 Inicio Rápido
+---
 
-### 1. Instalar K3s (opcional pero recomendado)
+### Archivos principales
 
-```bash
-./scripts/install-k3s.sh
-```
+| Archivo | Descripción |
+|----------|-------------|
+| `cert-manager.yaml` | Despliegue del operador Cert-Manager y CRDs. |
+| `ca-issuer.yaml` | Define el *ClusterIssuer* raíz (CA local). |
+| `certificate.yaml` | Genera el certificado TLS `app-tls` para la aplicación. |
+| `ingress.yaml` | Configura HTTPS con NGINX Ingress y el certificado emitido. |
 
-### 2. Configurar el cluster completo
+---
 
-```bash
-./scripts/setup-cluster.sh
-```
-
-Este script automáticamente:
-
-- Verifica requisitos y conexión al cluster
-- Crea namespaces (`la-huella-8`, `monitoring-8`)
-- Despliega aplicación web + PostgreSQL
-- Inicializa base de datos con datos de prueba
-- Instala stack completo de observabilidad
-- Configura certificados SSL/TLS autofirmados
-- Instala cert-manager y Metrics Server
-
-### 3. Verificar estado del cluster
+### Validaciones
 
 ```bash
-./scripts/cluster-status.sh
+kubectl get certificates -A
+kubectl describe certificate app-tls -n la-huella-8
+kubectl get secret app-tls -n la-huella-8
+````
+
+El Ingress expone el endpoint HTTPS automáticamente con el certificado emitido:
+
+```http
+https://app.la-huella-8.local
+
 ```
 
-## 🔐 Accesos y Servicios
+---
 
-### Aplicación Web
+### Alertas de Certificados
 
-- **URL:** Configurar Ingress o usar port-forward
-- **Port-forward:** `kubectl port-forward -n la-huella-8 svc/app 8080:80`
-- **Certificado SSL:** Autofirmado (válido por 40 días)
+Prometheus monitoriza el recurso `certmanager_certificate_expiration_timestamp_seconds`
+para detectar certificados próximos a expirar (alerta: **CertificateExpiringSoon**).
 
-### Observabilidad
+---
 
-| Servicio       | URL                    | Credenciales | Descripción                |
-| -------------- | ---------------------- | ------------ | -------------------------- |
-| **Grafana**    | http://localhost:30000 | admin/admin  | Dashboards y visualización |
-| **Prometheus** | http://localhost:30001 | -            | Métricas y alertas         |
-| **Loki**       | http://localhost:30002 | -            | Logs centralizados         |
+## 2. Stack de Monitorización
 
-### Port-forwards útiles
+### Componentes
+
+| Componente             | Descripción                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| **Prometheus**         | Servidor de métricas central que recopila datos de cAdvisor, kubelet y kube-state-metrics. |
+| **Alertmanager**       | Procesa y agrupa alertas provenientes de Prometheus.                                       |
+| **Grafana**            | Panel de visualización para métricas y alertas.                                            |
+| **Loki**               | Agregador de logs para análisis y correlación.                                             |
+| **kube-state-metrics** | Expone métricas sobre el estado de los objetos de Kubernetes.                              |
+
+---
+
+### Archivos relevantes
+
+| Archivo                           | Función                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `prometheus.yaml`                 | Despliegue de Prometheus (con recarga dinámica habilitada). |
+| `prometheus-config-complete.yaml` | ConfigMap de scraping, alertas y targets.                   |
+| `prometheus-alerts.yaml`          | Reglas de alertas personalizadas.                           |
+| `alertmanager.yaml`               | Configuración y webhook receiver.                           |
+| `grafana.yaml`                    | Dashboard y servicio de visualización.                      |
+| `loki.yaml`                       | Agregador de logs.                                          |
+
+---
+
+## 3. Sistema de Alertas
+
+Prometheus evalúa las métricas definidas en `prometheus-alerts.yaml` para generar alertas automáticas.
+
+| Alerta                      | Descripción                           | Métrica                                                |
+| --------------------------- | ------------------------------------- | ------------------------------------------------------ |
+| **HighCPUUsage**            | Uso de CPU > 80% durante más de 5 min | `container_cpu_usage_seconds_total`                    |
+| **HighMemoryUsage**         | Uso de memoria > 85%                  | `container_memory_usage_bytes`                         |
+| **PodNotReady**             | Pod no en estado Running              | `kube_pod_status_ready`                                |
+| **CertificateExpiringSoon** | Certificado TLS expira en < 30 días   | `certmanager_certificate_expiration_timestamp_seconds` |
+| **BackupJobFailed**         | Job `postgres-backup` fallido         | `kube_job_failed`                                      |
+
+---
+
+### Script de simulación (`scripts/test-alerts.sh`)
+
+Este script permite forzar manualmente las condiciones de las alertas para pruebas y grabaciones:
 
 ```bash
-# Grafana
-kubectl port-forward -n monitoring-8 svc/grafana 3000:3000
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Prometheus
-kubectl port-forward -n monitoring-8 svc/prometheus 9090:9090
+NAMESPACE_MON="monitoring-8"
+NAMESPACE_APP="la-huella-8"
 
-# Aplicación
-kubectl port-forward -n la-huella-8 svc/app 8080:80
+echo "Iniciando simulación rápida de alertas..."
+echo "------------------------------------------------------------"
+
+# Limpieza previa
+echo "Eliminando jobs y pods temporales antiguos..."
+kubectl delete jobs,pods -n "$NAMESPACE_APP" -l "test-alert=true" --ignore-not-found
+kubectl delete job -n "$NAMESPACE_MON" -l "test-alert=true" --ignore-not-found || true
+
+# Alta carga de CPU y memoria
+echo "Forzando HighCPUUsage y HighMemoryUsage..."
+kubectl run cpu-mem-stress \
+  -n "$NAMESPACE_APP" \
+  --image=busybox \
+  --restart=Never \
+  --labels="test-alert=true" \
+  -- sh -c "echo 'Simulando carga CPU/memoria...'; while true; do dd if=/dev/zero of=/dev/null bs=10M count=100; sleep 0.5; done" &
+
+PID=$!
+echo "Carga simulada (PID=$PID)"
+sleep 15  # tiempo suficiente para que Prometheus recoja varias muestras
+
+# Simular un Pod Not Ready
+echo "Simulando PodNotReady..."
+kubectl run pod-not-ready \
+  -n "$NAMESPACE_APP" \
+  --image=busybox \
+  --restart=Never \
+  --labels="test-alert=true" \
+  -- sh -c "sleep 300" > /dev/null 2>&1 &
+
+# Simular un certificado a punto de expirar
+echo "Creando certificado con expiración en 1h..."
+kubectl apply -n "$NAMESPACE_APP" -f - <<EOF
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: cert-expiring-soon
+  labels:
+    test-alert: "true"
+spec:
+  secretName: cert-expiring-soon
+  duration: 1h
+  renewBefore: 30m
+  dnsNames:
+    - "test.la-huella-8.local"
+  issuerRef:
+    name: test-selfsigned
+    kind: ClusterIssuer
+EOF
+
+# Crear un Job fallido
+echo "Creando BackupJobFailed..."
+kubectl apply -n "$NAMESPACE_APP" -f - <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fail-backup
+  labels:
+    app: backup
+    test-alert: "true"
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: fail
+          image: busybox
+          command: ["sh", "-c", "echo 'Provocando fallo intencional...'; exit 1"]
+EOF
+
+echo "Esperando 30 segundos para que Prometheus evalúe las reglas..."
+sleep 30
+
+echo
+echo "Alertas generadas. Verifica en:"
+echo "   - Prometheus:   http://localhost:9090/alerts"
+echo "   - Alertmanager: http://localhost:9093/#/alerts"
+echo
+echo "Para detener la carga CPU/memoria, ejecuta:"
+echo "   kill $PID"
 ```
 
-## 🗄️ Base de Datos
+---
 
-### PostgreSQL
-
-- **Namespace:** `la-huella-8`
-- **Usuario:** `lahuella`
-- **Base de datos:** `lahuella`
-- **Datos de prueba:** 15 usuarios, 10 productos, 13 pedidos
-
-### Inicialización manual (si es necesario)
+## 4. Despliegue del entorno
 
 ```bash
-./scripts/init-database.sh
+kubectl apply -f k8s/cert-manager/
+kubectl apply -f k8s/monitoring/
 ```
 
-### Conexión a PostgreSQL
+---
+
+## 5. Validaciones y Queries
+
+### Consultas PromQL útiles
+
+| Objetivo                        | Query                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| CPU por pod                     | `sum(rate(container_cpu_usage_seconds_total{namespace="la-huella-8"}[1m])) by (pod)` |
+| Memoria por pod                 | `sum(container_memory_working_set_bytes{namespace="la-huella-8"}) by (pod)`          |
+| Jobs fallidos                   | `kube_job_failed{namespace="la-huella-8"}`                                           |
+| Certificados próximos a expirar | `(certmanager_certificate_expiration_timestamp_seconds - time()) / 86400`            |
+
+---
+
+## 6. Limpieza del entorno
 
 ```bash
-# Conexión interactiva
-kubectl exec -it -n la-huella-8 deployment/postgres -- psql -U lahuella -d lahuella
-
-# Ver usuarios
-kubectl exec -n la-huella-8 deployment/postgres -- psql -U lahuella -d lahuella -c "SELECT * FROM users LIMIT 5;"
-
-# Ver productos
-kubectl exec -n la-huella-8 deployment/postgres -- psql -U lahuella -d lahuella -c "SELECT * FROM products LIMIT 5;"
-
-# Ver pedidos
-kubectl exec -n la-huella-8 deployment/postgres -- psql -U lahuella -d lahuella -c "SELECT * FROM orders LIMIT 5;"
+kubectl delete ns la-huella-8 --ignore-not-found
+kubectl delete ns monitoring-8 --ignore-not-found
+minikube delete
 ```
 
-## 📊 Stack de Observabilidad
+---
 
-### Herramientas Instaladas
+## 7. Troubleshooting
 
-- **Grafana 10.0.0** - Dashboards y visualización
-- **Prometheus** - Recolección de métricas y alertas
-- **Loki** - Sistema de logs centralizado
-- **kube-state-metrics** - Métricas de estado del cluster
-- **cert-manager v1.13.0** - Gestión automática de certificados
-- **Metrics Server** - Métricas de recursos para `kubectl top`
+| Problema                     | Posible causa                 | Solución                                                                       |
+| ---------------------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| Prometheus sin métricas      | Error en RBAC o targets       | Revisar `prometheus-config-complete.yaml`                                      |
+| kube-state-metrics Forbidden | Permisos RBAC incompletos     | Aplicar versión extendida del ClusterRole                                      |
+| No aparecen alertas          | ConfigMap no recargado        | Ejecutar `curl -X POST http://localhost:9090/-/reload`                         |
+| Certificados no expiran      | Falta métrica en cert-manager | Confirmar `certmanager_certificate_expiration_timestamp_seconds` en `/metrics` |
 
-### Dashboards Incluidos
+---
 
-- **Cert-manager Certificates** - Monitoreo de certificados SSL/TLS
-- Dashboards de Kubernetes y aplicación
 
-## 📁 Estructura del Proyecto
-
-```
-eu-devops-8-ops/
-├── scripts/
-│   ├── setup-cluster.sh          # Script principal de configuración
-│   ├── install-k3s.sh           # Instalación de K3s
-│   ├── init-database.sh         # Inicialización de BD
-│   └── cluster-status.sh        # Verificación de estado
-├── k8s/
-│   ├── base/                    # Aplicación y BD base
-│   │   ├── app.yaml            # Deployment de aplicación web
-│   │   ├── postgres.yaml       # PostgreSQL con persistencia
-│   │   ├── postgres-init-configmap.yaml
-│   │   └── namespace.yaml
-│   └── monitoring/             # Stack de observabilidad
-│       ├── grafana.yaml        # Grafana con dashboards
-│       ├── prometheus.yaml     # Prometheus y configuración
-│       ├── loki.yaml          # Loki para logs
-│       ├── kube-state-metrics.yaml
-│       ├── cert-manager-servicemonitor.yaml
-│       ├── grafana-dashboard-configmap.yaml
-│       └── README.md           # Documentación específica
-└── README.md                   # Este archivo
-```
-
-## 🔧 Comandos Útiles
-
-### Gestión de Pods
-
-```bash
-# Ver pods por namespace
-kubectl get pods -n la-huella-8
-kubectl get pods -n monitoring-8
-kubectl get pods -n cert-manager
-
-# Ver logs
-kubectl logs -n la-huella-8 <pod-name>
-kubectl logs -f -n la-huella-8 <pod-name>  # Follow logs
-
-# Acceder a un pod
-kubectl exec -it -n la-huella-8 <pod-name> -- /bin/bash
-```
-
-### Debugging
-
-```bash
-# Información del cluster
-kubectl cluster-info
-kubectl get nodes -o wide
-kubectl top nodes
-kubectl top pods -A
-
-# Ver eventos
-kubectl get events -n <namespace> --sort-by='.lastTimestamp'
-
-# Ver recursos
-kubectl get pvc -n <namespace>
-kubectl get pv
-```
-
-### Certificados
-
-```bash
-# Ver certificados
-kubectl get certificate -n <namespace>
-kubectl describe certificate <cert-name> -n <namespace>
-kubectl get secret -n <namespace> | grep tls
-```
-
-### Limpieza
-
-```bash
-# Limpiar namespace completo
-kubectl delete all --all -n <namespace>
-
-# Reiniciar deployment
-kubectl rollout restart deployment/<deployment-name> -n <namespace>
-```
-
-## 🚨 Solución de Problemas
-
-### Problema: No puedo conectar a Grafana
-
-```bash
-# Verificar que el pod esté corriendo
-kubectl get pods -n monitoring-8 -l app=grafana
-
-# Verificar servicio
-kubectl get svc -n monitoring-8 -l app=grafana
-
-# Hacer port-forward
-kubectl port-forward -n monitoring-8 svc/grafana 3000:3000
-
-# Acceder en: http://localhost:3000 (admin/admin)
-```
-
-### Problema: Base de datos no inicializada
-
-```bash
-# Verificar estado de PostgreSQL
-kubectl get pods -n la-huella-8 -l app=postgres
-
-# Inicializar datos de prueba
-./scripts/init-database.sh
-```
-
-**¡Feliz DevOps!** 🚀

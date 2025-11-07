@@ -26,13 +26,24 @@ spec:
           - '--config.file=/etc/prometheus/prometheus.yml'
           - '--storage.tsdb.path=/prometheus'
           - '--storage.tsdb.retention.time=7d'
+          - '--web.enable-lifecycle'  #
+          - '--web.enable-admin-api'
+          - '--web.console.templates=/usr/share/prometheus/consoles'
+          - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+          - '--web.enable-remote-write-receiver'
+
         ports:
         - containerPort: 9090
         volumeMounts:
         - name: config
-          mountPath: /etc/prometheus
+          mountPath: /etc/prometheus/prometheus.yml
+          subPath: prometheus.yml 
+        - name: alerts  # 
+          mountPath: /etc/prometheus/alerts
         - name: storage
           mountPath: /prometheus
+        securityContext:
+          runAsUser: 0
         resources:
           requests:
             memory: "512Mi"
@@ -44,6 +55,9 @@ spec:
       - name: config
         configMap:
           name: prometheus-config
+      - name: alerts  # Carga del ConfigMap prometheus-alerts
+        configMap:
+          name: prometheus-alerts
       - name: storage
         emptyDir: {}
 ---

@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alerts
+  namespace: monitoring-8
+data:
+  alerts.yml: |
+    groups:
+      - name: system-alerts
+        rules:
+          # High CPU Usage
+          - alert: HighCPUUsage
+            expr: sum(rate(container_cpu_usage_seconds_total{namespace="la-huella-8"}[1m])) * 1000 > 0.1
+            for: 5s
+            labels:
+              severity: warning
+            annotations:
+              summary: "High CPU usage detected"
+              description: "CPU usage > 50% for more than 10 seconds in namespace la-huella-8."
+
+          # High Memory Usage
+          - alert: HighMemoryUsage
+            expr: sum(container_memory_usage_bytes{namespace="la-huella-8"}) > 1000000
+            for: 5s
+            labels:
+              severity: warning
+            annotations:
+              summary: "High Memory usage detected"
+              description: "Memory usage > 50% for more than 30 seconds in namespace la-huella-8."
+
+          # Pod Not Ready
+          - alert: PodNotReady
+            expr: kube_pod_status_ready{condition="true", namespace="la-huella-8"} == 0
+            for: 5s
+            labels:
+              severity: critical
+            annotations:
+              summary: "Pod not ready"
+              description: "One or more pods in la-huella-8 are not in Running state."
+
+          # Certificate Expiring Soon
+          - alert: CertificateExpiringSoon
+            expr: (certmanager_certificate_expiration_timestamp_seconds - time()) < 10 * 24 * 3600
+            for: 5s
+            labels:
+              severity: warning
+            annotations:
+              summary: "Certificate expiring soon"
+              description: "A certificate managed by cert-manager will expire in less than 10 days."
+
+          # Backup Job Failed
+          - alert: BackupJobFailed
+            expr: kube_job_failed{namespace="la-huella-8"} > 0
+            for: 5s
+            labels:
+              severity: critical
+            annotations:
+              summary: "Backup job failed"
+              description: "A backup job in namespace la-huella-8 has failed in the last execution."

@@ -71,6 +71,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    cert-manager.io/cluster-issuer: selfsigned-cluster-issuer
 spec:
   rules:
     - host: la-huella.local
@@ -87,3 +88,4 @@ spec:
     - secretName: app-tls
       hosts:
         - la-huella.local
+        - app.la-huella-8.local
