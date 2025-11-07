@@ -4,7 +4,7 @@ metadata:
   name: app-tls
   namespace: la-huella-8
 spec:
-  secretName: app-tls        # cert-manager generará este secret (reemplaza el anterior)
+  secretName: app-tls 
   duration: 4320h
   renewBefore: 720h
   dnsNames:
